@@ -1,11 +1,12 @@
+
 name: Atualizar links
 
 on:
   schedule:
     - cron: "0 */4 * * *"
   workflow_dispatch:
-  
-  permissions:
+
+permissions:
   contents: write
 
 jobs:
@@ -28,8 +29,6 @@ jobs:
 
       - name: Commit e Push
         run: |
-          git pull origin main
-
           git add m3u8s/cnnpt.m3u8
           git add m3u8s/tvi.m3u8
           git add m3u8s/tviint.m3u8
@@ -43,4 +42,4 @@ jobs:
           fi
 
           git commit -m "Atualização automática dos m3u8"
-          git push origin main
+          git push origin HEAD:main
