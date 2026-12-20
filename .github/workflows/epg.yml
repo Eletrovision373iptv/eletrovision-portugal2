@@ -1,3 +1,4 @@
+
 name: Atualizar EPGs
 
 on:
@@ -5,9 +6,13 @@ on:
     - cron: "0 */4 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   Update-EPGs:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout do repositório
         uses: actions/checkout@v4
@@ -19,7 +24,7 @@ jobs:
           path: iptv-org-epg
 
       - name: Configurar Python
-        uses: actions/setup-python@v3
+        uses: actions/setup-python@v5
         with:
           python-version: "3.10"
 
@@ -94,31 +99,38 @@ jobs:
       - name: Configurar Git
         run: |
           git config user.name "EPG's bot"
-          git config user.email "<>"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Commit das atualizações
         run: |
-          git pull
-          cd EPG && git add .
-          git commit -m "Atualizar EPG's"
-          git push origin main
+          git add EPG/
+
+          if git diff --cached --quiet; then
+            echo "Nenhuma alteração no EPG."
+            exit 0
+          fi
+
+          git commit -m "Atualizar EPGs"
+          git pull --rebase origin main
+          git push origin HEAD:main
 
   Merge-All-EPGs:
     runs-on: ubuntu-latest
     needs: Update-EPGs
+
     steps:
       - name: Checkout do repositório
         uses: actions/checkout@v4
 
       - name: Configurar Python
-        uses: actions/setup-python@v3
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Configurar Git
         run: |
           git config user.name "EPG's merge bot"
-          git config user.email "<>"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Instalar dependências
         run: |
@@ -128,35 +140,39 @@ jobs:
 
       - name: Executar merge das EPGs
         run: |
-          git pull
-          cd EPG
-          rm -f all.xml.gz
-          cd -
+          rm -f EPG/all.xml.gz
           python EPG/scripts/merge_epg.py
 
       - name: Commit do merge
         run: |
-          git pull
-          cd EPG && git add all.xml.gz
+          git add EPG/all.xml.gz
+
+          if git diff --cached --quiet; then
+            echo "Nenhuma alteração no arquivo all.xml.gz."
+            exit 0
+          fi
+
           git commit -m "Merge de todas as EPGs"
-          git push origin main
+          git pull --rebase origin main
+          git push origin HEAD:main
 
   Update-XMLTV-ids:
     runs-on: ubuntu-latest
     needs: Merge-All-EPGs
+
     steps:
       - name: Checkout do repositório
         uses: actions/checkout@v4
 
       - name: Configurar Python
-        uses: actions/setup-python@v3
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Configurar Git
         run: |
-          git config user.name "EPG' xmltv-ids bot"
-          git config user.email "<>"
+          git config user.name "EPG xmltv-ids bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Instalar dependências
         run: |
@@ -166,7 +182,6 @@ jobs:
 
       - name: Alterar xmltv-ids
         run: |
-          git pull
           cd EPG
           python scripts/update-xmltv-ids.py
 
@@ -178,11 +193,13 @@ jobs:
 
       - name: Commit dos xmltv-ids
         run: |
-          git pull
-          if ! git diff --quiet; then
-            git add EPG/xmltv-ids.txt
-            git commit -m "Atualizar xmltv-id's"
-            git push origin main
-          else
-            echo "Nenhuma mudança detectada. Nada a fazer."
+          git add EPG/xmltv-ids.txt
+
+          if git diff --cached --quiet; then
+            echo "Nenhuma mudança detectada nos xmltv-ids."
+            exit 0
           fi
+
+          git commit -m "Atualizar xmltv-ids"
+          git pull --rebase origin main
+          git push origin HEAD:main
