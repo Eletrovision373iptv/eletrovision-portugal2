@@ -1,0 +1,72 @@
+
+name: Verificar canais RTP
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 */6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Verificar RTP 1 e RTP Notícias
+        run: |
+          python - <<'PY'
+          import urllib.request
+          import sys
+
+          canais = {
+              "RTP 1": (
+                  "https://streaming-live.rtp.pt/liverepeater/rtp1HD.smil/playlist.m3u8",
+                  "https://www.rtp.pt/"
+              ),
+              "RTP Notícias": (
+                  "https://streaming-live.rtp.pt/livetvhlsDVR/rtpnHDdvr.smil/chunklist_b2540000_DVR_slpor.m3u8",
+                  "https://www.rtp.pt/play/direto/rtpnoticias"
+              )
+          }
+
+          falhas = []
+
+          for nome, (url, referer) in canais.items():
+              print(f"\nVerificando {nome}...")
+
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36",
+                      "Referer": referer,
+                      "Origin": "https://www.rtp.pt",
+                      "Accept": "*/*"
+                  }
+              )
+
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as r:
+                      body = r.read(200000).decode("utf-8", errors="replace")
+                      print("HTTP:", r.status)
+                      print("Content-Type:", r.headers.get("Content-Type"))
+
+                      if r.status != 200 or "#EXTM3U" not in body:
+                          raise Exception("Resposta não parece uma playlist M3U8 válida")
+
+                      print("Playlist M3U8 OK")
+
+              except Exception as e:
+                  print("ERRO:", e)
+                  falhas.append(nome)
+
+          if falhas:
+              print("\nCanais com falha:", ", ".join(falhas))
+              sys.exit(1)
+
+          print("\nTodos os canais RTP responderam corretamente.")
+          PY
