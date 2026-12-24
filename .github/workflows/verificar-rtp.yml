@@ -22,46 +22,88 @@ jobs:
         with:
           python-version: "3.x"
 
+      - name: Instalar dependência
+        run: python -m pip install requests
+
       - name: Verificar RTP 1 e RTP Notícias
         run: |
           python - <<'PY'
-          import urllib.request
+          import requests
+          import gzip
+          import zlib
 
           canais = {
-              "RTP 1": "https://streaming-live.rtp.pt/liverepeater/rtp1HD.smil/playlist.m3u8",
-              "RTP Notícias": "https://streaming-live.rtp.pt/livetvhlsDVR/rtpnHDdvr.smil/chunklist_b2540000_DVR_slpor.m3u8"
+              "RTP 1": {
+                  "url": "https://streaming-live.rtp.pt/liverepeater/rtp1HD.smil/playlist.m3u8",
+                  "referer": "https://www.rtp.pt/"
+              },
+              "RTP Notícias": {
+                  "url": "https://streaming-live.rtp.pt/livetvhlsDVR/rtpnHDdvr.smil/chunklist_b2540000_DVR_slpor.m3u8",
+                  "referer": "https://www.rtp.pt/play/direto/rtpnoticias"
+              }
           }
 
-          for nome, url in canais.items():
+          def decodificar(conteudo, encoding):
+              if encoding == "gzip":
+                  return gzip.decompress(conteudo)
+
+              if encoding == "deflate":
+                  try:
+                      return zlib.decompress(conteudo)
+                  except zlib.error:
+                      return zlib.decompress(conteudo, -zlib.MAX_WBITS)
+
+              return conteudo
+
+          for nome, dados in canais.items():
               print(f"\nVerificando {nome}...")
 
-              req = urllib.request.Request(
-                  url,
-                  headers={
-                      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36",
-                      "Referer": "https://www.rtp.pt/",
-                      "Origin": "https://www.rtp.pt",
-                      "Accept": "*/*"
-                  }
-              )
+              headers = {
+                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36",
+                  "Referer": dados["referer"],
+                  "Origin": "https://www.rtp.pt",
+                  "Accept": "*/*",
+                  "Accept-Encoding": "identity"
+              }
 
               try:
-                  with urllib.request.urlopen(req, timeout=30) as r:
-                      body = r.read().decode("utf-8", errors="replace").strip()
+                  resposta = requests.get(
+                      dados["url"],
+                      headers=headers,
+                      timeout=30
+                  )
 
-                      print("HTTP:", r.status)
-                      print("Content-Type:", r.headers.get("Content-Type"))
-                      print("Tamanho:", len(body))
-                      print("Início da resposta:")
-                      print(repr(body[:500]))
+                  print("HTTP:", resposta.status_code)
+                  print("Content-Type:", resposta.headers.get("Content-Type"))
+                  print("Content-Encoding:", resposta.headers.get("Content-Encoding"))
+                  print("Tamanho:", len(resposta.content))
 
-                      if "#EXTM3U" in body:
-                          print("RESULTADO: PLAYLIST M3U8 VÁLIDA")
-                      else:
-                          print("RESULTADO: HTTP OK, MAS CONTEÚDO NÃO IDENTIFICADO COMO M3U8")
+                  if resposta.status_code != 200:
+                      print("RESULTADO: FALHA HTTP")
+                      continue
 
-              except Exception as e:
-                  print("ERRO:", str(e))
+                  conteudo = resposta.content
+                  encoding = resposta.headers.get("Content-Encoding", "").lower()
+
+                  if encoding in ("gzip", "deflate"):
+                      conteudo = decodificar(conteudo, encoding)
+
+                  texto = conteudo.decode("utf-8-sig", errors="replace").strip()
+
+                  if texto.startswith("#EXTM3U") or "\n#EXTM3U" in texto:
+                      print("RESULTADO: PLAYLIST M3U8 VÁLIDA")
+                      print("Início:", repr(texto[:400]))
+
+                      if "#EXT-X-STREAM-INF" in texto:
+                          print("Tipo: PLAYLIST PRINCIPAL")
+                      elif "#EXTINF" in texto or "#EXT-X-TARGETDURATION" in texto:
+                          print("Tipo: PLAYLIST DE SEGMENTOS")
+                  else:
+                      print("RESULTADO: CONTEÚDO NÃO IDENTIFICADO COMO M3U8")
+                      print("Primeiros bytes:", repr(conteudo[:100]))
+
+              except Exception as erro:
+                  print("ERRO:", str(erro))
 
           print("\nVerificação concluída.")
           PY
