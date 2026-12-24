@@ -29,8 +29,6 @@ jobs:
         run: |
           python - <<'PY'
           import requests
-          import gzip
-          import zlib
 
           canais = {
               "RTP 1": {
@@ -43,17 +41,7 @@ jobs:
               }
           }
 
-          def decodificar(conteudo, encoding):
-              if encoding == "gzip":
-                  return gzip.decompress(conteudo)
-
-              if encoding == "deflate":
-                  try:
-                      return zlib.decompress(conteudo)
-                  except zlib.error:
-                      return zlib.decompress(conteudo, -zlib.MAX_WBITS)
-
-              return conteudo
+          falhas = []
 
           for nome, dados in canais.items():
               print(f"\nVerificando {nome}...")
@@ -63,7 +51,7 @@ jobs:
                   "Referer": dados["referer"],
                   "Origin": "https://www.rtp.pt",
                   "Accept": "*/*",
-                  "Accept-Encoding": "identity"
+                  "Accept-Encoding": "gzip, deflate"
               }
 
               try:
@@ -78,19 +66,12 @@ jobs:
                   print("Content-Encoding:", resposta.headers.get("Content-Encoding"))
                   print("Tamanho:", len(resposta.content))
 
-                  if resposta.status_code != 200:
-                      print("RESULTADO: FALHA HTTP")
-                      continue
+                  texto = resposta.content.decode(
+                      "utf-8-sig",
+                      errors="replace"
+                  ).strip()
 
-                  conteudo = resposta.content
-                  encoding = resposta.headers.get("Content-Encoding", "").lower()
-
-                  if encoding in ("gzip", "deflate"):
-                      conteudo = decodificar(conteudo, encoding)
-
-                  texto = conteudo.decode("utf-8-sig", errors="replace").strip()
-
-                  if texto.startswith("#EXTM3U") or "\n#EXTM3U" in texto:
+                  if resposta.status_code == 200 and texto.startswith("#EXTM3U"):
                       print("RESULTADO: PLAYLIST M3U8 VÁLIDA")
                       print("Início:", repr(texto[:400]))
 
@@ -98,12 +79,22 @@ jobs:
                           print("Tipo: PLAYLIST PRINCIPAL")
                       elif "#EXTINF" in texto or "#EXT-X-TARGETDURATION" in texto:
                           print("Tipo: PLAYLIST DE SEGMENTOS")
+                      else:
+                          print("Tipo: M3U8 reconhecida; estrutura a analisar")
                   else:
-                      print("RESULTADO: CONTEÚDO NÃO IDENTIFICADO COMO M3U8")
-                      print("Primeiros bytes:", repr(conteudo[:100]))
+                      print("RESULTADO: FALHA NA PLAYLIST")
+                      print("Resposta:", repr(texto[:300]))
+                      falhas.append(nome)
 
               except Exception as erro:
                   print("ERRO:", str(erro))
+                  falhas.append(nome)
 
-          print("\nVerificação concluída.")
+          print("\n==============================")
+          if falhas:
+              print("Canais com falha:", ", ".join(falhas))
+              raise SystemExit(1)
+          else:
+              print("TODOS OS CANAIS RTP ESTÃO COM PLAYLIST VÁLIDA")
+          print("==============================")
           PY
