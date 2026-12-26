@@ -1,4 +1,4 @@
 #EXTM3U
-#EXTINF:-1 tvg-id="RTP1.pt" tvg-name="Dcorazon" group-title="Portugal",DCorazon HD
-#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:93.0) Gecko/20100101 Firefox/93.0
+#EXTINF:-1 group-title="Generalistas" tvg-id="RTP1.pt" tvg-logo="https://raw.githubusercontent.com/thomraider12/icones_tv/main/rtp1.png",Dcorazon
+#EXTVLCOPT:http-user-agent=IE
 https://rtvelivestream.rtve.es/rtvesec/la1/la1_main_dvr.m3u8?idasset=1688877
